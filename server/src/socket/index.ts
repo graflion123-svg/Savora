@@ -1,6 +1,6 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
-import { env } from '../config/env';
+import { getAllowedOrigins } from '../config/env';
 import { verifyAccessToken } from '../utils/jwt';
 
 let ioInstance: SocketIOServer | null = null;
@@ -8,7 +8,7 @@ let ioInstance: SocketIOServer | null = null;
 export function initSocketServer(httpServer: HttpServer): SocketIOServer {
   const io = new SocketIOServer(httpServer, {
     cors: {
-      origin: env.CLIENT_URL,
+      origin: getAllowedOrigins(),
       credentials: true,
     },
   });

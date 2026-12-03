@@ -9,6 +9,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
   CLIENT_URL: z.string().default('http://localhost:5173'),
+  RENDER_EXTERNAL_URL: z.string().optional().or(z.literal('')),
   DATABASE_URL: z
     .string()
     .default(
@@ -30,3 +31,13 @@ const envSchema = z.object({
 });
 
 export const env = envSchema.parse(process.env);
+
+export function getAllowedOrigins(): string[] {
+  return Array.from(
+    new Set(
+      [env.CLIENT_URL, env.RENDER_EXTERNAL_URL]
+        .filter((u): u is string => Boolean(u && u.trim()))
+        .map((u) => u.replace(/\/$/, '')),
+    ),
+  );
+}
