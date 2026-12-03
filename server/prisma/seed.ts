@@ -141,7 +141,7 @@ async function seed() {
         isFeatured: true,
         ratingAvg: 4.9,
         ratingCount: 42,
-        followerCount: 1280,
+        followerCount: 0,
       },
     });
 
@@ -209,7 +209,7 @@ async function seed() {
         isVerified: true,
         ratingAvg: 4.8,
         ratingCount: 31,
-        followerCount: 840,
+        followerCount: 0,
       },
     });
 

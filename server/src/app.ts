@@ -16,6 +16,7 @@ import adminRoutes from './modules/admin/admin.routes';
 import mediaRoutes, { UPLOADS_DIR } from './modules/media/media.routes';
 import socialRoutes from './modules/social/social.routes';
 import chatRoutes from './modules/chat/chat.routes';
+import ordersRoutes from './modules/orders/orders.routes';
 
 function resolveClientDist(): string | null {
   const candidates = [
@@ -82,6 +83,7 @@ export function createApp() {
   app.use('/api/media', mediaRoutes);
   app.use('/api/social', socialRoutes);
   app.use('/api/chat', chatRoutes);
+  app.use('/api/orders', ordersRoutes);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({

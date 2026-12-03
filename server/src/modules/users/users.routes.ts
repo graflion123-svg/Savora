@@ -199,6 +199,7 @@ router.get('/me/follows', authenticate, async (req, res, next) => {
             isVerified: true,
             ratingAvg: true,
             followerCount: true,
+            _count: { select: { follows: true } },
           },
         },
       },
@@ -209,7 +210,14 @@ router.get('/me/follows', authenticate, async (req, res, next) => {
       data: follows.map((f) => ({
         followedAt: f.createdAt,
         store: {
-          ...f.store,
+          id: f.store.id,
+          name: f.store.name,
+          username: f.store.username,
+          logoUrl: f.store.logoUrl,
+          description: f.store.description,
+          region: f.store.region,
+          isVerified: f.store.isVerified,
+          followerCount: f.store._count.follows,
           ratingAvg: Number(f.store.ratingAvg),
         },
       })),

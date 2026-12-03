@@ -166,21 +166,15 @@ router.post('/stores/:storeId/follow', authenticate, async (req, res, next) => {
     const result = await prisma.$transaction(async (tx) => {
       if (existing) {
         await tx.follow.delete({ where: { id: existing.id } });
-        const updated = await tx.store.update({
-          where: { id: storeId },
-          data: { followerCount: { decrement: 1 } },
-          select: { followerCount: true },
-        });
-        return { following: false, followerCount: Math.max(0, updated.followerCount) };
       } else {
         await tx.follow.create({ data: { userId, storeId } });
-        const updated = await tx.store.update({
-          where: { id: storeId },
-          data: { followerCount: { increment: 1 } },
-          select: { followerCount: true },
-        });
-        return { following: true, followerCount: updated.followerCount };
       }
+      const followerCount = await tx.follow.count({ where: { storeId } });
+      await tx.store.update({
+        where: { id: storeId },
+        data: { followerCount },
+      });
+      return { following: !existing, followerCount };
     });
 
     res.json({ success: true, data: result });

@@ -44,7 +44,7 @@ export function ProductDetailModal({
   open: boolean;
   onClose: () => void;
 }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { showToast } = useToast();
   const { locale, t, tr } = useI18n();
 
@@ -52,8 +52,22 @@ export function ProductDetailModal({
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [quantity, setQuantity] = useState(1);
+  const [region, setRegion] = useState('Tashkent City');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [customerNotes, setCustomerNotes] = useState('');
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+
   useEffect(() => {
-    if (!open || !productId) return;
+    if (!open || !productId) {
+      setCheckoutOpen(false);
+      return;
+    }
+    setCheckoutOpen(false);
+    setQuantity(1);
+    setCustomerPhone(user?.phone || '');
     setLoading(true);
     api
       .get(`/catalog/products/${productId}`)
@@ -64,7 +78,7 @@ export function ProductDetailModal({
       })
       .catch((err) => showToast(getApiErrorMessage(err, tr('Mahsulot yuklanmadi', 'Не удалось загрузить товар')), 'error'))
       .finally(() => setLoading(false));
-  }, [open, productId, showToast, tr]);
+  }, [open, productId, showToast, tr, user?.phone]);
 
   const toggleFavorite = async () => {
     if (!product) return;
@@ -89,6 +103,52 @@ export function ProductDetailModal({
   const selectedVariant = product?.variants.find((v) => v.id === selectedVariantId) ?? null;
   const displayPrice =
     selectedVariant?.priceUzs ?? product?.discountUzs ?? product?.priceUzs ?? 0;
+  const maxStock = selectedVariant?.stockQty ?? product?.inventory?.quantityAvailable ?? 0;
+
+  const handleOpenCheckout = () => {
+    if (!isAuthenticated) {
+      showToast(tr('Buyurtma berish uchun avval tizimga kiring', 'Войдите в аккаунт для оформления заказа'), 'info');
+      return;
+    }
+    if (!product || product.status !== 'ACTIVE' || maxStock <= 0) {
+      showToast(tr('Mahsulot hozircha tugagan', 'Товара нет в наличии'), 'error');
+      return;
+    }
+    setCheckoutOpen((v) => !v);
+  };
+
+  const handleSubmitOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!product) return;
+    setSubmittingOrder(true);
+    try {
+      const res = await api.post('/orders', {
+        productId: product.id,
+        variantId: selectedVariantId,
+        quantity,
+        region,
+        deliveryAddress,
+        customerPhone,
+        customerNotes: customerNotes || undefined,
+      });
+      const orderNum = res.data.data.orderNumber as string;
+      showToast(
+        tr(`Buyurtma #${orderNum} muvaffaqiyatli yuborildi!`, `Заказ #${orderNum} успешно оформлен!`),
+        'success',
+      );
+      setCheckoutOpen(false);
+      setDeliveryAddress('');
+      setCustomerNotes('');
+      onClose();
+    } catch (err) {
+      showToast(
+        getApiErrorMessage(err, tr('Buyurtma yaratilmadi', 'Не удалось оформить заказ')),
+        'error',
+      );
+    } finally {
+      setSubmittingOrder(false);
+    }
+  };
 
   return (
     <Modal open={open} onClose={onClose} title={product?.title || tr('Mahsulot ma’lumotlari', 'Информация о товаре')}>
@@ -210,11 +270,104 @@ export function ProductDetailModal({
             </Link>
             <Button
               className="w-full"
-              onClick={() => showToast(tr('Buyurtma rasmiylashtirish tez orada ishga tushadi!', 'Оформление заказа скоро заработает!'), 'info')}
+              disabled={product.status !== 'ACTIVE' || maxStock <= 0}
+              onClick={handleOpenCheckout}
             >
               {tr('Buyurtma berish', 'Заказать')}
             </Button>
           </div>
+
+          {checkoutOpen && (
+            <form
+              onSubmit={(e) => void handleSubmitOrder(e)}
+              className="rounded-2xl border border-theme bg-theme-muted/50 p-4 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-semibold text-theme-primary">
+                  {tr('Buyurtma rasmiylashtirish', 'Оформление заказа')}
+                </h4>
+                <span className="text-sm font-bold text-theme-primary">
+                  {formatUZS(displayPrice * quantity, locale)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-theme-muted mb-1">
+                    {tr('Miqdori', 'Количество')}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={Math.max(1, maxStock)}
+                    value={quantity}
+                    onChange={(e) => setQuantity(Math.max(1, Math.min(maxStock, Number(e.target.value) || 1)))}
+                    required
+                    className="w-full rounded-xl border border-theme bg-theme-surface px-3 py-2 text-sm text-theme-primary"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-theme-muted mb-1">
+                    {tr('Telefon raqam', 'Телефон')}
+                  </label>
+                  <input
+                    type="tel"
+                    placeholder="+998901234567"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    required
+                    className="w-full rounded-xl border border-theme bg-theme-surface px-3 py-2 text-sm text-theme-primary"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-theme-muted mb-1">
+                    {tr('Hudud', 'Регион')}
+                  </label>
+                  <input
+                    type="text"
+                    value={region}
+                    onChange={(e) => setRegion(e.target.value)}
+                    required
+                    className="w-full rounded-xl border border-theme bg-theme-surface px-3 py-2 text-sm text-theme-primary"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-theme-muted mb-1">
+                    {tr('Yetkazib berish manzili', 'Адрес доставки')}
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={tr('Tuman, ko‘cha, uy', 'Район, улица, дом')}
+                    value={deliveryAddress}
+                    onChange={(e) => setDeliveryAddress(e.target.value)}
+                    required
+                    minLength={4}
+                    className="w-full rounded-xl border border-theme bg-theme-surface px-3 py-2 text-sm text-theme-primary"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs text-theme-muted mb-1">
+                  {tr('Izoh (ixtiyoriy)', 'Комментарий (необязательно)')}
+                </label>
+                <input
+                  type="text"
+                  placeholder={tr('Yetkazish vaqti yoki qo‘shimcha ma’lumot', 'Время доставки или пожелания')}
+                  value={customerNotes}
+                  onChange={(e) => setCustomerNotes(e.target.value)}
+                  className="w-full rounded-xl border border-theme bg-theme-surface px-3 py-2 text-sm text-theme-primary"
+                />
+              </div>
+
+              <Button type="submit" className="w-full" loading={submittingOrder}>
+                {tr('Buyurtmani tasdiqlash', 'Подтвердить заказ')}
+              </Button>
+            </form>
+          )}
         </div>
       )}
     </Modal>

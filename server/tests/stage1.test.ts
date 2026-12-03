@@ -362,4 +362,91 @@ describe('Stage 1: Architecture, PostgreSQL, Auth, RBAC, Customer/Seller/Admin A
     expect(custMsgs.status).toBe(200);
     expect(custMsgs.body.data.length).toBeGreaterThanOrEqual(2);
   });
+
+  it('tracks real store followers, profile visits, views, orders, and seller revenue statistics', async () => {
+    const sellerLogin = await request(app).post('/api/auth/login').send({
+      identifier: 'tashkent_style',
+      password: 'Seller1234!',
+    });
+    const sellerToken = sellerLogin.body.data.accessToken as string;
+
+    const custReg = await request(app).post('/api/auth/register').send({
+      fullName: 'Stats Test Buyer',
+      username: 'stats_test_buyer',
+      phone: '+998907776655',
+      password: 'Customer1234!',
+      preferredLanguage: 'uz',
+    });
+    expect(custReg.status).toBe(201);
+    const custToken = custReg.body.data.accessToken as string;
+
+    // Dashboard starts with exact real follower count (not fake 1280)
+    const dashBefore = await request(app)
+      .get('/api/seller/dashboard')
+      .set('Authorization', `Bearer ${sellerToken}`);
+    expect(dashBefore.status).toBe(200);
+    const followersBefore = dashBefore.body.data.metrics.storeFollowers as number;
+    expect(followersBefore).toBeLessThan(10);
+
+    const followersListRes = await request(app)
+      .get('/api/seller/followers')
+      .set('Authorization', `Bearer ${sellerToken}`);
+    expect(followersListRes.status).toBe(200);
+    expect(followersBefore).toBe(followersListRes.body.data.length);
+
+    // Visit public store -> increments profileVisits; view product & post -> increments views
+    const storeVisitRes = await request(app).get('/api/catalog/stores/tashkentstyle');
+    expect(storeVisitRes.status).toBe(200);
+    expect(storeVisitRes.body.data.profileVisits).toBeGreaterThanOrEqual(1);
+
+    const sellerProducts = await request(app)
+      .get('/api/seller/products')
+      .set('Authorization', `Bearer ${sellerToken}`);
+    const productId = sellerProducts.body.data[0].id as string;
+
+    const prodViewRes = await request(app).get(`/api/catalog/products/${productId}`);
+    expect(prodViewRes.status).toBe(200);
+
+    const sellerPosts = await request(app)
+      .get('/api/seller/posts')
+      .set('Authorization', `Bearer ${sellerToken}`);
+    const postId = sellerPosts.body.data[0].id as string;
+    await request(app).post(`/api/social/posts/${postId}/view`);
+
+    // Customer places order -> seller accepts & delivers -> revenue & order stats update
+    const orderRes = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${custToken}`)
+      .send({
+        productId,
+        quantity: 2,
+        deliveryAddress: 'Chilonzor 9, 14-uy',
+        region: 'Tashkent City',
+        customerPhone: '+998977771122',
+      });
+    expect(orderRes.status).toBe(201);
+    const orderId = orderRes.body.data.id as string;
+    const orderTotal = orderRes.body.data.totalUzs as number;
+    expect(orderTotal).toBeGreaterThan(0);
+
+    const acceptRes = await request(app)
+      .patch(`/api/seller/orders/${orderId}/status`)
+      .set('Authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'DELIVERED' });
+    expect(acceptRes.status).toBe(200);
+    expect(acceptRes.body.data.status).toBe('DELIVERED');
+
+    const dashAfter = await request(app)
+      .get('/api/seller/dashboard')
+      .set('Authorization', `Bearer ${sellerToken}`);
+    expect(dashAfter.status).toBe(200);
+    expect(dashAfter.body.data.metrics.totalOrders).toBeGreaterThanOrEqual(1);
+    expect(dashAfter.body.data.metrics.completedOrders).toBeGreaterThanOrEqual(1);
+    expect(dashAfter.body.data.metrics.totalRevenueUzs).toBeGreaterThanOrEqual(orderTotal);
+    expect(dashAfter.body.data.metrics.todayRevenueUzs).toBeGreaterThanOrEqual(orderTotal);
+    expect(dashAfter.body.data.metrics.productViews).toBeGreaterThanOrEqual(1);
+    expect(dashAfter.body.data.metrics.postViews).toBeGreaterThanOrEqual(1);
+    expect(dashAfter.body.data.metrics.totalViews).toBeGreaterThanOrEqual(2);
+    expect(dashAfter.body.data.store.profileVisits).toBeGreaterThanOrEqual(1);
+  });
 });

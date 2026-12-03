@@ -128,6 +128,15 @@ router.post('/apply', authenticate, validateBody(applySellerSchema), async (req,
   }
 });
 
+function toTashkentDateKey(date: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tashkent',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
 router.get('/dashboard', authenticate, requireRoles(ROLES.SELLER), async (req, res, next) => {
   try {
     const storeId = req.user!.storeId;
@@ -136,16 +145,21 @@ router.get('/dashboard', authenticate, requireRoles(ROLES.SELLER), async (req, r
     }
 
     const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const todayKey = toTashkentDateKey(now);
+    const monthPrefix = todayKey.slice(0, 7);
 
     const [
       store,
       sellerProfile,
       totalProducts,
+      totalPosts,
+      totalConversations,
+      actualFollowerCount,
+      totalSaves,
       lowStockItems,
       orders,
       postsAggregate,
+      productViewsAgg,
       recentOrders,
     ] = await Promise.all([
       prisma.store.findUniqueOrThrow({
@@ -156,7 +170,15 @@ router.get('/dashboard', authenticate, requireRoles(ROLES.SELLER), async (req, r
         where: { userId: req.user!.id },
         include: { subscriptions: { orderBy: { createdAt: 'desc' }, take: 1 } },
       }),
-      prisma.product.count({ where: { storeId } }),
+      prisma.product.count({ where: { storeId, status: { not: 'REMOVED' } } }),
+      prisma.post.count({ where: { storeId, status: { not: 'REMOVED' } } }),
+      prisma.conversation.count({ where: { storeId } }),
+      prisma.follow.count({ where: { storeId } }),
+      prisma.favorite.count({
+        where: {
+          OR: [{ product: { storeId } }, { post: { storeId } }],
+        },
+      }),
       prisma.inventory.findMany({
         where: {
           product: { storeId },
@@ -175,8 +197,12 @@ router.get('/dashboard', authenticate, requireRoles(ROLES.SELLER), async (req, r
         },
       }),
       prisma.post.aggregate({
-        where: { storeId },
+        where: { storeId, status: { not: 'REMOVED' } },
         _sum: { viewCount: true, likeCount: true, commentCount: true, shareCount: true },
+      }),
+      prisma.product.aggregate({
+        where: { storeId, status: { not: 'REMOVED' } },
+        _sum: { viewCount: true },
       }),
       prisma.order.findMany({
         where: { storeId },
@@ -188,8 +214,16 @@ router.get('/dashboard', authenticate, requireRoles(ROLES.SELLER), async (req, r
       }),
     ]);
 
+    if (store.followerCount !== actualFollowerCount) {
+      await prisma.store.update({
+        where: { id: storeId },
+        data: { followerCount: actualFollowerCount },
+      });
+    }
+
     const completedStatuses = new Set(['DELIVERED', 'ACCEPTED', 'PREPARING', 'SHIPPED']);
     let totalRevenueUzs = 0;
+    let pendingRevenueUzs = 0;
     let todayRevenueUzs = 0;
     let monthlyRevenueUzs = 0;
     let pendingOrders = 0;
@@ -200,10 +234,13 @@ router.get('/dashboard', authenticate, requireRoles(ROLES.SELLER), async (req, r
     for (const o of orders) {
       customerIds.add(o.customerId);
       const amount = Number(o.totalUzs);
+      const orderDayKey = toTashkentDateKey(o.createdAt);
       if (completedStatuses.has(o.status)) {
         totalRevenueUzs += amount;
-        if (o.createdAt >= startOfToday) todayRevenueUzs += amount;
-        if (o.createdAt >= startOfMonth) monthlyRevenueUzs += amount;
+        if (orderDayKey === todayKey) todayRevenueUzs += amount;
+        if (orderDayKey.startsWith(monthPrefix)) monthlyRevenueUzs += amount;
+      } else if (o.status === 'NEW') {
+        pendingRevenueUzs += amount;
       }
       if (o.status === 'NEW' || o.status === 'ACCEPTED' || o.status === 'PREPARING' || o.status === 'SHIPPED') {
         pendingOrders += 1;
@@ -212,18 +249,19 @@ router.get('/dashboard', authenticate, requireRoles(ROLES.SELLER), async (req, r
       if (o.status === 'CANCELLED' || o.status === 'REFUNDED') cancelledOrders += 1;
     }
 
-    const productViewsAgg = await prisma.product.aggregate({
-      where: { storeId },
-      _sum: { viewCount: true },
-    });
+    const productViews = productViewsAgg._sum.viewCount ?? 0;
+    const postViews = postsAggregate._sum.viewCount ?? 0;
+    const likesCount = postsAggregate._sum.likeCount ?? 0;
+    const commentsCount = postsAggregate._sum.commentCount ?? 0;
+    const sharesCount = postsAggregate._sum.shareCount ?? 0;
+    const postEngagement = likesCount + commentsCount + sharesCount;
 
-    // Build 7-day real revenue series from orders
+    // Build 7-day real revenue & order volume series in Asia/Tashkent time
     const days: { date: string; revenueUzs: number; orders: number }[] = [];
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(now.getDate() - i);
-      const key = d.toISOString().slice(0, 10);
-      const dayOrders = orders.filter((o) => o.createdAt.toISOString().slice(0, 10) === key);
+      const d = new Date(now.getTime() - i * 86_400_000);
+      const key = toTashkentDateKey(d);
+      const dayOrders = orders.filter((o) => toTashkentDateKey(o.createdAt) === key);
       const dayRev = dayOrders
         .filter((o) => completedStatuses.has(o.status))
         .reduce((sum, o) => sum + Number(o.totalUzs), 0);
@@ -242,13 +280,14 @@ router.get('/dashboard', authenticate, requireRoles(ROLES.SELLER), async (req, r
           username: store.username,
           status: store.status,
           isVerified: store.isVerified,
-          followerCount: store.followerCount,
+          followerCount: actualFollowerCount,
           profileVisits: store.profileVisits,
           ratingAvg: Number(store.ratingAvg),
           verification: store.verification,
         },
         metrics: {
           totalRevenueUzs,
+          pendingRevenueUzs,
           todayRevenueUzs,
           monthlyRevenueUzs,
           totalOrders: orders.length,
@@ -256,13 +295,18 @@ router.get('/dashboard', authenticate, requireRoles(ROLES.SELLER), async (req, r
           completedOrders,
           cancelledOrders,
           totalProducts,
+          totalPosts,
           totalCustomers: customerIds.size,
-          storeFollowers: store.followerCount,
-          productViews: productViewsAgg._sum.viewCount ?? 0,
-          postEngagement:
-            (postsAggregate._sum.likeCount ?? 0) +
-            (postsAggregate._sum.commentCount ?? 0) +
-            (postsAggregate._sum.shareCount ?? 0),
+          totalConversations,
+          storeFollowers: actualFollowerCount,
+          productViews,
+          postViews,
+          totalViews: productViews + postViews,
+          likesCount,
+          commentsCount,
+          sharesCount,
+          totalSaves,
+          postEngagement,
         },
         revenueSeries: days,
         lowStockAlerts: lowStockItems,
@@ -279,12 +323,19 @@ router.get('/dashboard', authenticate, requireRoles(ROLES.SELLER), async (req, r
 
 router.get('/store', authenticate, requireRoles(ROLES.SELLER), async (req, res, next) => {
   try {
-    const store = await prisma.store.findUnique({
-      where: { id: req.user!.storeId! },
-      include: { verification: true },
-    });
+    const storeId = req.user!.storeId!;
+    const [store, actualFollowerCount] = await Promise.all([
+      prisma.store.findUnique({
+        where: { id: storeId },
+        include: { verification: true },
+      }),
+      prisma.follow.count({ where: { storeId } }),
+    ]);
     if (!store) throw new AppError(404, 'STORE_NOT_FOUND', 'Store not found');
-    res.json({ success: true, data: { ...store, ratingAvg: Number(store.ratingAvg) } });
+    res.json({
+      success: true,
+      data: { ...store, followerCount: actualFollowerCount, ratingAvg: Number(store.ratingAvg) },
+    });
   } catch (err) {
     next(err);
   }
@@ -865,7 +916,103 @@ router.get(
           subtotalUzs: Number(o.subtotalUzs),
           deliveryFeeUzs: Number(o.deliveryFeeUzs),
           totalUzs: Number(o.totalUzs),
+          items: o.items.map((item) => ({
+            ...item,
+            unitPriceUzs: Number(item.unitPriceUzs),
+            totalUzs: Number(item.totalUzs),
+          })),
         })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+const updateOrderStatusSchema = z.object({
+  status: z.enum(['ACCEPTED', 'PREPARING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'REFUNDED']),
+  cancelReason: z.string().trim().max(300).optional(),
+});
+
+router.patch(
+  '/orders/:id/status',
+  authenticate,
+  requireRoles(ROLES.SELLER),
+  requireApprovedSeller,
+  validateBody(updateOrderStatusSchema),
+  async (req, res, next) => {
+    try {
+      const storeId = req.user!.storeId!;
+      const body = req.body as z.infer<typeof updateOrderStatusSchema>;
+
+      const existing = await prisma.order.findFirst({
+        where: { id: req.params.id, storeId },
+        include: { items: true },
+      });
+      if (!existing) {
+        throw new AppError(404, 'ORDER_NOT_FOUND', 'Order not found');
+      }
+
+      if (existing.status === 'CANCELLED' || existing.status === 'REFUNDED') {
+        throw new AppError(400, 'ORDER_CLOSED', 'Cancelled or refunded orders cannot be modified');
+      }
+
+      const isCancelling = body.status === 'CANCELLED' || body.status === 'REFUNDED';
+
+      const updated = await prisma.$transaction(async (tx) => {
+        if (isCancelling) {
+          for (const item of existing.items) {
+            if (item.variantId) {
+              await tx.productVariant.update({
+                where: { id: item.variantId },
+                data: { stockQty: { increment: item.quantity } },
+              });
+            }
+            const inv = await tx.inventory.findUnique({ where: { productId: item.productId } });
+            if (inv) {
+              await tx.inventory.update({
+                where: { id: inv.id },
+                data: { quantityAvailable: { increment: item.quantity } },
+              });
+              await tx.product.updateMany({
+                where: { id: item.productId, status: 'OUT_OF_STOCK' },
+                data: { status: 'ACTIVE' },
+              });
+            }
+            const prod = await tx.product.findUnique({
+              where: { id: item.productId },
+              select: { salesCount: true },
+            });
+            if (prod) {
+              await tx.product.update({
+                where: { id: item.productId },
+                data: { salesCount: Math.max(0, prod.salesCount - item.quantity) },
+              });
+            }
+          }
+        }
+
+        return tx.order.update({
+          where: { id: existing.id },
+          data: {
+            status: body.status,
+            ...(body.cancelReason ? { cancelReason: body.cancelReason } : {}),
+          },
+          include: {
+            customer: { select: { id: true, fullName: true, username: true, phone: true } },
+            items: true,
+          },
+        });
+      });
+
+      res.json({
+        success: true,
+        data: {
+          ...updated,
+          subtotalUzs: Number(updated.subtotalUzs),
+          deliveryFeeUzs: Number(updated.deliveryFeeUzs),
+          totalUzs: Number(updated.totalUzs),
+        },
       });
     } catch (err) {
       next(err);

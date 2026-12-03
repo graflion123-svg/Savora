@@ -98,6 +98,7 @@ router.get('/stores', optionalAuth, async (req, res, next) => {
             select: {
               products: { where: { status: 'ACTIVE' } },
               videos: true,
+              follows: true,
             },
           },
         },
@@ -119,6 +120,7 @@ router.get('/stores', optionalAuth, async (req, res, next) => {
       data: {
         items: stores.map((s) => ({
           ...s,
+          followerCount: s._count.follows,
           ratingAvg: Number(s.ratingAvg),
           isFollowing: followedIds.has(s.id),
         })),
@@ -146,6 +148,7 @@ router.get('/stores/:username', optionalAuth, async (req, res, next) => {
             products: { where: { status: 'ACTIVE' } },
             videos: true,
             posts: { where: { status: 'PUBLISHED' } },
+            follows: true,
           },
         },
         videos: {
@@ -156,7 +159,7 @@ router.get('/stores/:username', optionalAuth, async (req, res, next) => {
               select: { id: true, title: true, priceUzs: true, discountUzs: true },
             },
             post: {
-              select: { id: true, caption: true, likeCount: true, commentCount: true, shareCount: true },
+              select: { id: true, caption: true, likeCount: true, commentCount: true, shareCount: true, viewCount: true },
             },
           },
         },
@@ -177,6 +180,12 @@ router.get('/stores/:username', optionalAuth, async (req, res, next) => {
       throw new AppError(404, 'STORE_NOT_FOUND', 'Store not found');
     }
 
+    const updatedVisits = await prisma.store.update({
+      where: { id: store.id },
+      data: { profileVisits: { increment: 1 } },
+      select: { profileVisits: true },
+    });
+
     let isFollowing = false;
     if (req.user) {
       const follow = await prisma.follow.findUnique({
@@ -189,6 +198,8 @@ router.get('/stores/:username', optionalAuth, async (req, res, next) => {
       success: true,
       data: {
         ...store,
+        followerCount: store._count.follows,
+        profileVisits: updatedVisits.profileVisits,
         ratingAvg: Number(store.ratingAvg),
         isFollowing,
         products: store.products.map((p) => ({
@@ -312,6 +323,7 @@ router.get('/feed', optionalAuth, async (req, res, next) => {
               logoUrl: true,
               isVerified: true,
               followerCount: true,
+              _count: { select: { follows: true } },
             },
           },
           product: {
@@ -355,6 +367,14 @@ router.get('/feed', optionalAuth, async (req, res, next) => {
       data: {
         items: posts.map((p) => ({
           ...p,
+          store: {
+            id: p.store.id,
+            name: p.store.name,
+            username: p.store.username,
+            logoUrl: p.store.logoUrl,
+            isVerified: p.store.isVerified,
+            followerCount: p.store._count.follows,
+          },
           isLiked: likedPostIds.has(p.id),
           isSaved: savedPostIds.has(p.id),
           isFollowingStore: followedSet.has(p.store.id),
@@ -399,6 +419,7 @@ router.get('/explore', async (req, res, next) => {
           ratingAvg: true,
           followerCount: true,
           region: true,
+          _count: { select: { follows: true } },
         },
       }),
       prisma.store.findMany({
@@ -414,6 +435,7 @@ router.get('/explore', async (req, res, next) => {
           ratingAvg: true,
           followerCount: true,
           region: true,
+          _count: { select: { follows: true } },
         },
       }),
       prisma.product.findMany({
@@ -447,8 +469,16 @@ router.get('/explore', async (req, res, next) => {
       success: true,
       data: {
         categories,
-        trendingStores: trendingStores.map((s) => ({ ...s, ratingAvg: Number(s.ratingAvg) })),
-        newStores: newStores.map((s) => ({ ...s, ratingAvg: Number(s.ratingAvg) })),
+        trendingStores: trendingStores.map((s) => ({
+          ...s,
+          followerCount: s._count.follows,
+          ratingAvg: Number(s.ratingAvg),
+        })),
+        newStores: newStores.map((s) => ({
+          ...s,
+          followerCount: s._count.follows,
+          ratingAvg: Number(s.ratingAvg),
+        })),
         trendingProducts: trendingProducts.map((p) => ({
           ...p,
           priceUzs: Number(p.priceUzs),

@@ -19,6 +19,7 @@ import {
   Plus,
   Clapperboard,
   ImagePlus,
+  RefreshCw,
 } from 'lucide-react';
 import { api, getApiErrorMessage } from '../../lib/api';
 import { formatDateTime, formatUZS } from '../../lib/format';
@@ -48,6 +49,7 @@ interface SellerDashboardDTO {
   };
   metrics: {
     totalRevenueUzs: number;
+    pendingRevenueUzs: number;
     todayRevenueUzs: number;
     monthlyRevenueUzs: number;
     totalOrders: number;
@@ -55,9 +57,17 @@ interface SellerDashboardDTO {
     completedOrders: number;
     cancelledOrders: number;
     totalProducts: number;
+    totalPosts: number;
     totalCustomers: number;
+    totalConversations: number;
     storeFollowers: number;
     productViews: number;
+    postViews: number;
+    totalViews: number;
+    likesCount: number;
+    commentsCount: number;
+    sharesCount: number;
+    totalSaves: number;
     postEngagement: number;
   };
   revenueSeries: { date: string; revenueUzs: number; orders: number }[];
@@ -137,9 +147,15 @@ export function SellerDashboardPage() {
             {tr('Jonli do‘kon ko‘rsatkichlari:', 'Показатели магазина:')} <strong>{data.store.name}</strong> (@{data.store.username})
           </p>
         </div>
-        <Badge tone={data.store.isVerified ? 'emerald' : 'neutral'}>
-          {data.store.isVerified ? tr('Tasdiqlangan do‘kon', 'Проверенный магазин') : tr('Tasdiqlash kutilmoqda', 'На проверке')}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Badge tone={data.store.isVerified ? 'emerald' : 'neutral'}>
+            {data.store.isVerified ? tr('Tasdiqlangan do‘kon', 'Проверенный магазин') : tr('Tasdiqlash kutilmoqda', 'На проверке')}
+          </Badge>
+          <Button size="sm" variant="secondary" onClick={() => void loadDashboard()}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            {tr('Yangilash', 'Обновить')}
+          </Button>
+        </div>
       </div>
 
       {/* Beginner-friendly Quick Actions */}
@@ -182,7 +198,11 @@ export function SellerDashboardPage() {
         <StatCard
           label={tr('Umumiy tushum', 'Общая выручка')}
           value={formatUZS(data.metrics.totalRevenueUzs, locale)}
-          hint={`${tr('Oylik', 'За месяц')}: ${formatUZS(data.metrics.monthlyRevenueUzs, locale)}`}
+          hint={
+            data.metrics.pendingRevenueUzs > 0
+              ? `${tr('Oylik', 'Месяц')}: ${formatUZS(data.metrics.monthlyRevenueUzs, locale)} · ${tr('Yangi', 'Новые')}: ${formatUZS(data.metrics.pendingRevenueUzs, locale)}`
+              : `${tr('Oylik', 'За месяц')}: ${formatUZS(data.metrics.monthlyRevenueUzs, locale)}`
+          }
           icon={<TrendingUp className="h-5 w-5" />}
         />
         <StatCard
@@ -200,30 +220,42 @@ export function SellerDashboardPage() {
         />
         <StatCard
           label={tr("Ko‘rishlar va faollik", 'Просмотры и вовлечённость')}
-          value={data.metrics.productViews}
-          hint={`${tr('Post faolligi', 'Активность в постах')}: ${data.metrics.postEngagement}`}
+          value={data.metrics.totalViews}
+          hint={`${tr('Tovar', 'Товары')}: ${data.metrics.productViews} · ${tr('Post/Reels', 'Посты')}: ${data.metrics.postViews} · ${tr('Faollik', 'Реакции')}: ${data.metrics.postEngagement}`}
           icon={<Eye className="h-5 w-5" />}
         />
       </div>
 
       {/* Secondary Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <Card className="p-4">
-          <p className="text-xs text-theme-muted">{tr('Bugungi tushum', 'Выручка за сегодня')}</p>
+          <p className="text-xs text-theme-muted">{tr('Bugungi tushum', 'Выручка сегодня')}</p>
           <p className="mt-1 text-base font-bold text-theme-primary">
             {formatUZS(data.metrics.todayRevenueUzs, locale)}
           </p>
         </Card>
         <Card className="p-4">
-          <p className="text-xs text-theme-muted">{tr('Jami mahsulotlar', 'Всего товаров')}</p>
-          <p className="mt-1 text-base font-bold text-theme-primary">{data.metrics.totalProducts}</p>
+          <p className="text-xs text-theme-muted">{tr('Do‘kon tashriflari', 'Визиты магазина')}</p>
+          <p className="mt-1 text-base font-bold text-theme-primary">{data.store.profileVisits}</p>
         </Card>
         <Card className="p-4">
-          <p className="text-xs text-theme-muted">{tr('Bekor qilinganlar', 'Отменённые заказы')}</p>
+          <p className="text-xs text-theme-muted">{tr('Mahsulot / Postlar', 'Товары / Посты')}</p>
+          <p className="mt-1 text-base font-bold text-theme-primary">
+            {data.metrics.totalProducts} / {data.metrics.totalPosts}
+          </p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-xs text-theme-muted">{tr('Layk / Saqlash', 'Лайки / Сохран.')}</p>
+          <p className="mt-1 text-base font-bold text-theme-primary">
+            {data.metrics.likesCount} / {data.metrics.totalSaves}
+          </p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-xs text-theme-muted">{tr('Bekor qilinganlar', 'Отменённые')}</p>
           <p className="mt-1 text-base font-bold text-theme-primary">{data.metrics.cancelledOrders}</p>
         </Card>
         <Card className="p-4">
-          <p className="text-xs text-theme-muted">{tr('Do‘kon reytingi', 'Рейтинг магазина')}</p>
+          <p className="text-xs text-theme-muted">{tr('Do‘kon reytingi', 'Рейтинг')}</p>
           <p className="mt-1 text-base font-bold text-theme-primary">
             ★ {data.store.ratingAvg.toFixed(1)}
           </p>
@@ -242,7 +274,18 @@ export function SellerDashboardPage() {
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(185,167,125,0.22)" />
                 <XAxis dataKey="date" tick={{ fontSize: 12, fill: chartColor }} />
                 <YAxis tick={{ fontSize: 12, fill: chartColor }} />
-                <Tooltip />
+                <Tooltip
+                  formatter={(value: unknown, name: unknown) => [
+                    name === 'revenueUzs' ? formatUZS(Number(value || 0), locale) : Number(value || 0),
+                    name === 'revenueUzs' ? tr('Tushum', 'Выручка') : tr('Buyurtmalar', 'Заказы'),
+                  ]}
+                  contentStyle={{
+                    borderRadius: '12px',
+                    border: '1px solid rgba(185,167,125,0.35)',
+                    backgroundColor: resolved === 'dark' ? '#17231D' : '#FFFFFF',
+                    color: resolved === 'dark' ? '#F3EFE4' : '#263C32',
+                  }}
+                />
                 <Area
                   type="monotone"
                   dataKey="revenueUzs"

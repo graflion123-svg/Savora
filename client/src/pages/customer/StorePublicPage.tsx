@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   MapPin,
@@ -45,7 +45,7 @@ interface StoreDetailDTO {
     videoUrl: string;
     viewCount: number;
     product: { id: string; title: string; priceUzs: number; discountUzs: number | null } | null;
-    post: { caption: string | null; likeCount: number; commentCount: number } | null;
+    post: { id: string; caption: string | null; likeCount: number; commentCount: number } | null;
   }[];
   products: {
     id: string;
@@ -70,6 +70,13 @@ export function StorePublicPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  const viewedPostIds = useRef<Set<string>>(new Set());
+
+  const trackVideoView = (postId?: string) => {
+    if (!postId || viewedPostIds.current.has(postId)) return;
+    viewedPostIds.current.add(postId);
+    void api.post(`/social/posts/${postId}/view`).catch(() => {});
+  };
 
   const loadStore = async () => {
     if (!username) return;
@@ -241,6 +248,7 @@ export function StorePublicPage() {
                   controls
                   playsInline
                   preload="metadata"
+                  onPlay={() => trackVideoView(v.post?.id)}
                   width={360}
                   height={640}
                   className="h-full w-full object-cover"

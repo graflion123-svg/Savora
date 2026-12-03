@@ -149,6 +149,12 @@ export function HomeFeedPage() {
       }
     };
 
+    // Track view for initial active reel right away
+    if (posts[0] && !viewedIds.current.has(posts[0].id)) {
+      viewedIds.current.add(posts[0].id);
+      void api.post(`/social/posts/${posts[0].id}/view`).catch(() => {});
+    }
+
     if ('onscrollsnapchange' in HTMLElement.prototype) {
       const onSnap = (ev: Event) => {
         const snapEvent = ev as Event & { snapTargetBlock?: HTMLElement | null };
@@ -177,6 +183,31 @@ export function HomeFeedPage() {
       if (el) observer.observe(el);
     });
 
+    return () => observer.disconnect();
+  }, [posts, filter]);
+
+  // Track post views in grid feed ('all' / 'following') once visible
+  useEffect(() => {
+    if (filter === 'reels' || posts.length === 0) return;
+    const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-feed-post-id]'));
+    if (cards.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+            const postId = (entry.target as HTMLElement).dataset.feedPostId;
+            if (postId && !viewedIds.current.has(postId)) {
+              viewedIds.current.add(postId);
+              void api.post(`/social/posts/${postId}/view`).catch(() => {});
+            }
+          }
+        }
+      },
+      { threshold: [0.5] },
+    );
+
+    cards.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, [posts, filter]);
 
@@ -785,7 +816,8 @@ export function HomeFeedPage() {
       {!loading && !error && posts.length > 0 && filter !== 'reels' && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {posts.map((post) => (
-            <Card key={post.id} className="overflow-hidden flex flex-col justify-between">
+            <div key={post.id} data-feed-post-id={post.id}>
+            <Card className="overflow-hidden flex flex-col justify-between h-full">
               <div>
                 {/* Store Header */}
                 <div className="flex items-center justify-between gap-3 p-3.5 border-b border-theme">
@@ -944,6 +976,7 @@ export function HomeFeedPage() {
                 </div>
               </div>
             </Card>
+            </div>
           ))}
         </div>
       )}
