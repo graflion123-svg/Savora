@@ -63,9 +63,10 @@ async function main() {
   const children = [];
   const seededMarker = path.resolve(process.cwd(), '.data/.seeded');
   const needsInit = !fs.existsSync(seededMarker);
-  const pgUp = await isPortOpen(5432);
+  const isLocalDb = /127\.0\.0\.1|localhost/.test(childEnv.DATABASE_URL);
+  const pgUp = isLocalDb ? await isPortOpen(5432) : true;
 
-  if (!pgUp) {
+  if (isLocalDb && !pgUp) {
     console.log('[dev] Starting embedded PostgreSQL on 127.0.0.1:5432...');
     const pgProc = spawn('npm', ['run', 'db:local'], {
       env: childEnv,
@@ -85,8 +86,10 @@ async function main() {
     if (!ready) {
       throw new Error('Local PostgreSQL did not start within 15s');
     }
-  } else {
+  } else if (isLocalDb) {
     console.log('[dev] PostgreSQL already listening on 127.0.0.1:5432');
+  } else {
+    console.log('[dev] Using external cloud PostgreSQL database');
   }
 
   if (needsInit) {

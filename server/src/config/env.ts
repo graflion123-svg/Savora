@@ -24,6 +24,9 @@ const envSchema = z.object({
     .default('dev_refresh_secret_change_me_in_production_32chars'),
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
+  SUPABASE_URL: z.string().url().optional().or(z.literal('')),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional().or(z.literal('')),
+  SUPABASE_STORAGE_BUCKET: z.string().default('Savora'),
 });
 
 export const env = envSchema.parse(process.env);
