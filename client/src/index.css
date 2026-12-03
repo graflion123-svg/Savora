@@ -1,0 +1,227 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", sans-serif;
+  --color-charcoal-950: var(--ink-primary);
+  --color-charcoal-900: var(--ink-primary);
+  --color-charcoal-800: var(--ink-primary);
+  --color-charcoal-700: var(--ink-muted);
+  --color-neutral-500: var(--ink-muted);
+  --color-neutral-600: var(--ink-muted);
+  --color-accent-600: var(--ink-accent);
+  --color-accent-700: var(--ink-accent);
+  --color-accent-50: var(--bg-muted);
+}
+
+:root {
+  color-scheme: light dark;
+
+  --canvas-light: #f3efe5;
+  --canvas-dark: #17231d;
+  --surface-light: #faf7f0;
+  --surface-dark: #1f2e26;
+  --muted-light: #e6e0d2;
+  --muted-dark: #273930;
+
+  --primary-light: #263c32;
+  --primary-dark: #b9a77d;
+  --ink-light: #263c32;
+  --ink-dark: #f3efe5;
+  --ink-muted-light: #54695f;
+  --ink-muted-dark: #b9a77d;
+
+  --bg-canvas: var(--canvas-light);
+  --bg-surface: var(--surface-light);
+  --bg-muted: var(--muted-light);
+  --bg-glass: rgba(243, 239, 229, 0.72);
+  --ink-primary: var(--ink-light);
+  --ink-accent: var(--primary-light);
+  --ink-muted: var(--ink-muted-light);
+  --btn-primary-bg: var(--primary-light);
+  --btn-primary-fg: #f3efe5;
+  --border-subtle: rgba(38, 60, 50, 0.14);
+  --border-strong: rgba(38, 60, 50, 0.28);
+
+  @media (prefers-color-scheme: dark) {
+    --bg-canvas: var(--canvas-dark);
+    --bg-surface: var(--surface-dark);
+    --bg-muted: var(--muted-dark);
+    --bg-glass: rgba(23, 35, 29, 0.72);
+    --ink-primary: var(--ink-dark);
+    --ink-accent: var(--primary-dark);
+    --ink-muted: var(--ink-muted-dark);
+    --btn-primary-bg: var(--primary-dark);
+    --btn-primary-fg: #17231d;
+    --border-subtle: rgba(185, 167, 125, 0.18);
+    --border-strong: rgba(185, 167, 125, 0.36);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --bg-canvas: light-dark(var(--canvas-light), var(--canvas-dark));
+    --bg-surface: light-dark(var(--surface-light), var(--surface-dark));
+    --bg-muted: light-dark(var(--muted-light), var(--muted-dark));
+    --bg-glass: light-dark(rgba(243, 239, 229, 0.72), rgba(23, 35, 29, 0.72));
+    --ink-primary: light-dark(var(--ink-light), var(--ink-dark));
+    --ink-accent: light-dark(var(--primary-light), var(--primary-dark));
+    --ink-muted: light-dark(var(--ink-muted-light), var(--ink-muted-dark));
+    --btn-primary-bg: light-dark(var(--primary-light), var(--primary-dark));
+    --btn-primary-fg: light-dark(#f3efe5, #17231d);
+    --border-subtle: light-dark(rgba(38, 60, 50, 0.14), rgba(185, 167, 125, 0.18));
+    --border-strong: light-dark(rgba(38, 60, 50, 0.28), rgba(185, 167, 125, 0.36));
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  accent-color: var(--btn-primary-bg);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+  }
+
+  input,
+  select,
+  textarea {
+    font: inherit;
+    font-size: max(1rem, 1em);
+    background-color: var(--bg-surface);
+    color: var(--ink-primary);
+    border-color: var(--border-subtle);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--ink-muted);
+    opacity: 0.8;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ink-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Theme semantic helpers */
+.bg-theme-canvas {
+  background-color: var(--bg-canvas);
+}
+
+.bg-theme-surface {
+  background-color: var(--bg-surface);
+}
+
+.bg-theme-muted {
+  background-color: var(--bg-muted);
+}
+
+.bg-theme-glass {
+  background-color: var(--bg-glass);
+}
+
+.text-theme-primary {
+  color: var(--ink-primary);
+}
+
+.text-theme-accent {
+  color: var(--ink-accent);
+}
+
+.text-theme-muted {
+  color: var(--ink-muted);
+}
+
+.border-theme {
+  border-color: var(--border-subtle);
+}
+
+.btn-theme-primary {
+  background-color: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+}
+
+.btn-theme-primary:hover {
+  filter: brightness(1.06);
+}
+
+/* Validation after interaction (Modern Web Guidance) */
+.field-input:is(:user-invalid, .user-invalid-fallback) {
+  border-color: #dc2626;
+}
+
+.field-input:is(:user-valid, .user-valid-fallback) {
+  border-color: var(--ink-accent);
+}
+
+.field-error-msg {
+  display: none;
+}
+
+.field-input:is(:user-invalid, .user-invalid-fallback) ~ .field-error-msg {
+  display: flex;
+}
+
+.min-h-dvh-safe {
+  min-height: 100dvh;
+}
+
+/* Instagram Reels vertical snap viewport */
+.reels-scroller {
+  scroll-snap-type: y mandatory;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+}
+
+.reels-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.reel-slide {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* Horizontal photo carousel track */
+.media-carousel-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  touch-action: manipulation;
+}
+
+.media-carousel-track::-webkit-scrollbar {
+  display: none;
+}
+
+.media-carousel-slide {
+  flex: 0 0 100%;
+  scroll-snap-align: center;
+}
+
+/* Visually hidden utility keeping accessibility tree intact */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
